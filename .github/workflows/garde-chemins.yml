@@ -1,0 +1,116 @@
+name: garde-chemins
+
+# pull_request_target : ce workflow est toujours lu depuis la base (main), jamais depuis la branche de la PR.
+# Il ne récupère aucun code de la PR : les noms de fichiers viennent de l'API, et la liste blanche vient du
+# factory.toml de la BASE, lu par l'API (une PR qui élargit sa liste blanche reste rouge).
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  garde-chemins:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Liste blanche des chemins de la PR ([chemins].pr_autorises du factory.toml de la base)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if ! gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/factory.toml?ref=$BASE_SHA" > "$RUNNER_TEMP/factory-base.toml"; then
+            echo "factory.toml absent ou illisible dans la base $BASE_SHA : rouge"
+            exit 1
+          fi
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | [.filename, (.previous_filename // "")] | @tsv' > "$RUNNER_TEMP/fichiers.tsv"
+          ATTENDUS="$(gh api "repos/$REPO/pulls/$PR" --jq '.changed_files')"
+          ACTUEL="$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')"
+          if [ "$ACTUEL" != "$HEAD_SHA" ]; then
+            echo "La PR a changé pendant le contrôle ($HEAD_SHA puis $ACTUEL) : rouge, un nouveau contrôle suit."
+            exit 1
+          fi
+          export ATTENDUS
+          python3 -I - "$RUNNER_TEMP/fichiers.tsv" "$RUNNER_TEMP/factory-base.toml" <<'PY'
+          import os
+          import posixpath
+          import sys
+          import tomllib
+
+          # Jamais autorisés dans une PR, quoi que dise factory.toml (minimum du noyau).
+          MINIMUM = ("factory.toml", "factory.lock", ".github/", "scripts/", ".claude/", "pyproject.toml")
+
+          sys.stdout.reconfigure(encoding="utf-8")
+
+
+          def dans(chemin, liste):
+              return any(chemin.startswith(e) if e.endswith("/") else chemin == e for e in liste)
+
+
+          try:
+              with open(sys.argv[2], "rb") as f:
+                  config = tomllib.load(f)
+          except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+              print(f"factory.toml de la base illisible : {e}")
+              sys.exit(1)
+          chemins = config.get("chemins")
+          if not isinstance(chemins, dict):
+              print("factory.toml de la base : section manquante [chemins]")
+              sys.exit(1)
+          liste = chemins.get("pr_autorises")
+          if liste is None:
+              print("factory.toml de la base : clé manquante [chemins].pr_autorises")
+              sys.exit(1)
+          if not isinstance(liste, list) or not liste or not all(isinstance(e, str) and e for e in liste):
+              print("factory.toml de la base : [chemins].pr_autorises doit être une liste de chaînes non vides")
+              sys.exit(1)
+          LISTE = tuple(liste)
+
+
+          def autorise(chemin):
+              if posixpath.normpath(chemin) != chemin:
+                  return False
+              return dans(chemin, LISTE) and not dans(chemin, MINIMUM)
+
+
+          try:
+              attendus = int(os.environ["ATTENDUS"])
+          except (KeyError, ValueError):
+              print("nombre de fichiers attendu (changed_files) absent ou illisible")
+              sys.exit(1)
+
+          with open(sys.argv[1], encoding="utf-8", newline="") as f:
+              lignes = f.read().splitlines()
+
+          if not lignes:
+              print("aucun fichier listé : rouge")
+              sys.exit(1)
+          if len(lignes) != attendus:
+              print(f"{len(lignes)} fichiers listés, {attendus} attendus (liste tronquée ?) : rouge")
+              sys.exit(1)
+
+          fautifs = []
+          for ligne in lignes:
+              champs = ligne.split("\t")
+              if len(champs) != 2:
+                  fautifs.append(ligne)
+                  continue
+              courant, ancien = champs
+              for chemin in (courant, ancien):
+                  if chemin and not autorise(chemin):
+                      fautifs.append(chemin)
+
+          if fautifs:
+              print(f"chemins hors liste blanche ({', '.join(LISTE)}) ou du minimum interdit :")
+              for chemin in sorted(set(fautifs)):
+                  print(chemin)
+              sys.exit(1)
+          print(f"{len(lignes)} fichiers, tous dans la liste blanche ({', '.join(LISTE)})")
+          PY

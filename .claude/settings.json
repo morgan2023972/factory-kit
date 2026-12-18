@@ -1,0 +1,23 @@
+{
+  "model": "opusplan",
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch",
+      "Bash(python scripts/lire_page.py:*)"
+    ],
+    "deny": [
+      "Bash(git commit --no-verify:*)",
+      "Bash(git commit -n:*)",
+      "Bash(git clone *-scenarios-caches*)",
+      "Bash(gh repo clone *-scenarios-caches*)",
+      "Bash(gh api *-scenarios-caches*)",
+      "Bash(gh repo view *-scenarios-caches*)",
+      "Bash(*-scenarios-caches*)",
+      "WebFetch(*-scenarios-caches*)",
+      "Read(**/*-scenarios-caches*/**)",
+      "Grep(*-scenarios-caches*)",
+      "Glob(*-scenarios-caches*)"
+    ]
+  }
+}

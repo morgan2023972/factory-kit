@@ -1,0 +1,16 @@
+version = "1.0.0"
+
+[empreintes]
+".claude/settings.json" = "979d3cb339dc626edd3581c20233f77a345f2fad964a32bc6ba6bf990bc8e57e"
+".github/workflows/factory.yml" = "935660362556eb7d2627c25db7bef57df3991db01b05a1200de839537a632723"
+".github/workflows/garde-chemins.yml" = "5164c5b998f64428299eeeb13d75f237ec3256e6f425c8312fe7f0a9bac0daf9"
+".github/workflows/scenarios.yml" = "3e7360edee164fad8205d43acf9c9558c084bce50540b09a163e7c0d8bef04f8"
+".github/workflows/verifier.yml" = "39425de5ac646d1dcbb6a7f92596a3944213b5443b92cc80e853ec310d87a039"
+".github/workflows/windows.yml" = "e61a416690919651300030a3e318438ca69ac910ec2c04e041ef993c7be7a894"
+"scripts/controle_message.py" = "770fedb0a9b9f7f76c12df8993af921e9e58d55b827d69053cf69a2337ab539e"
+"scripts/hook_tests_ajouter.py" = "c552564d3145873f0cf385fea209c03fa5af3719ccfb0aead323888167279be5"
+"scripts/installer_hook.py" = "cf9a810d11205527d7a431fc0f7228c78a33a71a49dd84c1add8efcbdf76f612"
+"scripts/scenarios.py" = "8d8e2a8857e3bb154f7a1edce2d65b016516c4e3a61d2fea08a63bb773358a0d"
+"scripts/usine_config.py" = "df043107e43abe01978141a901ea3d2cbee3390b48dfc752b6f5b660cbe8dd4e"
+"scripts/verifier.py" = "cecdc7d70b673bd17193936e1d7d879dfee847bfc5732413116b0c1ae377e0ac"
+"CLAUDE.md#noyau" = "765f2f663d1910fb1dbb4e9483a8d397ac1119ae21b6f1ac12c42bc74bf51e4d"
