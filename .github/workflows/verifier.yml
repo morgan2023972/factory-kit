@@ -1,0 +1,37 @@
+name: verifier
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Installer les dépendances de dev (factory.toml)
+        run: python scripts/usine_config.py installer
+      - name: Vérifier (noyau, périmètre des commits puis tests)
+        if: github.event_name != 'pull_request'
+        run: python scripts/verifier.py
+      - name: Vérifier une PR (règles --pr avec le verifier.py et le factory.toml de la base, puis tests)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/base"
+          git show "$BASE_SHA:scripts/verifier.py" > "$RUNNER_TEMP/base/verifier.py"
+          git show "$BASE_SHA:scripts/usine_config.py" > "$RUNNER_TEMP/base/usine_config.py"
+          python "$RUNNER_TEMP/base/verifier.py" --pr "$BASE_SHA"

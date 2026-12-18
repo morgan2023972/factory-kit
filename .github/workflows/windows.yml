@@ -1,0 +1,36 @@
+name: windows
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Activé par factory.toml ?
+        id: config
+        shell: bash
+        run: |
+          actif="$(python scripts/usine_config.py actif windows)"
+          echo "actif=$actif" >> "$GITHUB_OUTPUT"
+          if [ "$actif" != "oui" ]; then
+            echo "job Windows désactivé par factory.toml ([windows].actif = false) : rien à lancer"
+          fi
+      - name: Installer les dépendances de dev (factory.toml)
+        if: steps.config.outputs.actif == 'oui'
+        run: python scripts/usine_config.py installer
+      - name: Tests (informatif, non requis)
+        if: steps.config.outputs.actif == 'oui'
+        run: python -m pytest -v -n auto -m "not reseau and not navigateur and not pdf"

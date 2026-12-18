@@ -1,0 +1,44 @@
+name: scenarios
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  scenarios-caches:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Scripts et configuration de la base (une PR ne choisit ni le script ni la commande qui reçoivent le secret)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: rm -rf scripts factory.toml && git checkout "$BASE_SHA" -- scripts factory.toml
+      - name: Activés par factory.toml ?
+        id: config
+        run: |
+          actif="$(python scripts/scenarios.py --etat)"
+          echo "actif=$actif" >> "$GITHUB_OUTPUT"
+      - name: Cloner le dépôt de scénarios
+        if: steps.config.outputs.actif == 'oui'
+        env:
+          SCENARIOS_TOKEN: ${{ secrets.SCENARIOS_TOKEN }}
+        run: python scripts/scenarios.py --cloner "$RUNNER_TEMP/sc"
+      - name: Installer le produit
+        if: steps.config.outputs.actif == 'oui'
+        run: python scripts/scenarios.py --installer
+      - name: Exécuter les scénarios
+        if: steps.config.outputs.actif == 'oui'
+        run: python scripts/scenarios.py "$RUNNER_TEMP/sc"

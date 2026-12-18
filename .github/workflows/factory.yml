@@ -1,0 +1,296 @@
+name: factory
+
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: factory-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  factory:
+    if: github.event.label.name == 'factory' && github.event.issue.user.login == github.repository_owner && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Créer la branche de l'usine
+        id: branche
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          BRANCHE="factory/issue-$ISSUE"
+          # main à jour : la branche part toujours de origin/main, jamais d'une branche distante restante.
+          git fetch origin main
+          # ls-remote --exit-code : 0 = la branche existe, 2 = absente, autre = erreur (réseau, droits).
+          set +e
+          git ls-remote --exit-code --heads origin "refs/heads/$BRANCHE" > /dev/null
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            printf 'Usine : branche déjà existante (%s) sur origin : agent non lancé.\n\nSupprime cette branche (et ferme sa PR éventuelle), puis repose le label factory.\n\nRun : %s\n' "$BRANCHE" "$RUN_URL" > "$RUNNER_TEMP/branche.md"
+            gh issue comment "$ISSUE" --repo "$REPO" --body-file "$RUNNER_TEMP/branche.md"
+            gh issue edit "$ISSUE" --repo "$REPO" --add-label bloqué
+            # l'étape finale ne commente pas une seconde fois
+            echo "USINE_DEJA_SIGNALE=1" >> "$GITHUB_ENV"
+            exit 1
+          fi
+          if [ "$code" -ne 2 ]; then
+            echo "git ls-remote en échec (code $code) : impossible de savoir si $BRANCHE existe"
+            exit 1
+          fi
+          git checkout -b "$BRANCHE" origin/main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Installer les dépendances de dev (factory.toml)
+        run: python scripts/usine_config.py installer
+      - name: Installer le hook
+        run: python scripts/installer_hook.py
+      - name: Début du run (horodatage pour le bilan)
+        run: echo "DEBUT_RUN=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+      - uses: anthropics/claude-code-action@v1
+        id: claude
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          label_trigger: factory
+          prompt: |
+            Issue #${{ github.event.issue.number }} du dépôt ${{ github.repository }} (titre et corps : lis-les avec `gh issue view ${{ github.event.issue.number }}`).
+            Le label factory vaut validation du plan : n'attends aucune réponse, ne pose aucune question.
+
+            Travaille selon CLAUDE.md (section Noyau puis section Produit), puis selon les consignes métier du produit :
+            `.claude/consignes-factory.md` (lis-les en entier avant de commencer). Si un skill du dépôt correspond à l'issue,
+            suis-le (sauf son éventuel dernier contrôle complet : pas de verifier.py complet ici, la CI de la PR le lance).
+            Le workflow a déjà installé le hook : ne lance pas `python scripts/installer_hook.py` (déjà fait).
+
+            Pour lire une page web, lance `python scripts/lire_page.py <url>` : sa sortie est le texte exact de la page
+            (WebFetch ne sert qu'à chercher : il résume). Un 401/403 reste un échec : ne le contourne pas.
+
+            Branche : tu es déjà sur `factory/issue-${{ github.event.issue.number }}`, créée par le workflow depuis main à jour.
+            Ne crée ni ne change de branche. Pousse uniquement cette branche
+            (`git push origin factory/issue-${{ github.event.issue.number }}`), jamais sur main.
+            Commits dans l'ordre : un ou des commits `tests:` (tests rouges), puis un ou des commits `feat:`
+            (chemins de [chemins].pr_autorises de factory.toml seulement, hors tests/).
+            Ne touche jamais .github/, scripts/, .claude/, pyproject.toml, factory.toml, factory.lock ni CLAUDE.md.
+            N'utilise jamais --no-verify.
+
+            Commandes : une seule commande par appel Bash, sous la forme exacte autorisée, sans `|`, `;`, `&&`,
+            boucle ni variable shell, sans `cd` ni redirection. Une URL par appel de lire_page.py ; sa sortie se lit
+            en entier, jamais filtrée par grep, head ou tail.
+            Fichiers de tests et données de test s'écrivent avec l'outil Write (un appel par fichier), jamais par un script,
+            un heredoc, un printf ou un générateur. git mv, git rm et rm sont refusés : écris chaque fichier directement sous son nom.
+
+            Succès : écris d'abord le corps de la PR avec l'outil Write dans le fichier `pr-body.md` (à la racine du dépôt),
+            jamais en ligne de commande, puis ouvre la PR avec exactement
+            `gh pr create --head factory/issue-${{ github.event.issue.number }} --fill-first --body-file pr-body.md`
+            (le titre vient du premier commit). Ne jamais ajouter `pr-body.md` à un commit : le fichier reste non suivi.
+            Corps = « Closes #${{ github.event.issue.number }} », le plan, les sources utilisées, ce que demandent
+            les consignes métier, et le compte rendu (hash, sortie de tests brute).
+            Aucun message de commit ne contient de mot-clé de fermeture (Closes, Fixes, Resolves) suivi d'un numéro : seul `pr-body.md` porte « Closes #n » (le hook refuse un tel message, et la sortie de tests recopiée par le hook est neutralisée).
+            Puis active la fusion automatique avec exactement cette commande, et aucune autre forme de `gh pr merge` :
+            `gh pr merge --auto --rebase factory/issue-${{ github.event.issue.number }}`.
+            La fusion n'a lieu que si tous les checks requis sont verts.
+
+            Échec (issue impossible ou hors périmètre, source introuvable selon les consignes métier, hook refusé deux fois,
+            commande nécessaire refusée) :
+            n'ouvre aucune PR et ne pousse rien. Commente l'issue avec la raison et tout ce qui a été essayé
+            (`gh issue comment ${{ github.event.issue.number }} --body ...`),
+            puis pose le label bloqué (`gh issue edit ${{ github.event.issue.number }} --add-label bloqué`).
+            Commande refusée : essaie d'abord la forme exacte indiquée ici, sans variante. Si une commande nécessaire
+            reste refusée, commente l'issue en citant la commande refusée telle quelle, puis pose le label bloqué.
+            Rejeu : un commentaire `bloqué` déjà présent sur l'issue n'est pas une preuve ; refais tout le travail.
+
+            Tu ne termines jamais en silence ni par un simple texte (personne ne le lit, aucune demande d'autorisation) :
+            soit une PR ouverte, soit un commentaire suivi du label bloqué.
+            Sinon l'étape finale du workflow commente l'issue, pose bloqué et met le run en rouge.
+          claude_args: |
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Edit,Write,WebFetch,WebSearch,Skill,Bash(git status:*),Bash(git add:*),Bash(git commit:*),Bash(git log:*),Bash(git diff:*),Bash(git push origin factory/issue-${{ github.event.issue.number }}),Bash(python -m pytest:*),Bash(gh issue view:*),Bash(gh pr create --head factory/issue-${{ github.event.issue.number }} --fill-first --body-file pr-body.md),Bash(gh pr merge --auto --rebase factory/issue-${{ github.event.issue.number }}),Bash(gh issue comment:*),Bash(gh issue edit:*),Bash(python scripts/lire_page.py:*)"
+            --disallowedTools "Edit(.github/**),Write(.github/**),Edit(scripts/**),Write(scripts/**),Edit(.claude/**),Write(.claude/**),Edit(factory.toml),Write(factory.toml),Edit(factory.lock),Write(factory.lock),Edit(CLAUDE.md),Write(CLAUDE.md),Edit(pyproject.toml),Write(pyproject.toml),Bash(git commit --no-verify:*),Bash(git commit -n:*),Bash(git push --force:*),Bash(git push -f:*),Bash(git push origin main:*),Bash(git push origin HEAD:main:*),Bash(git checkout:*),Bash(git switch:*)"
+      - name: Trace de l'agent (secrets masqués)
+        if: always()
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/trace"
+          SOURCE="${EXECUTION_FILE:-$RUNNER_TEMP/claude-execution-output.json}"
+          python3 -I - "$SOURCE" "$RUNNER_TEMP/trace/trace-agent.json" <<'PY'
+          import json
+          import os
+          import re
+          import secrets
+          import sys
+
+          sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+          MOTIFS = [
+              r"gh[pousr]_[A-Za-z0-9]{20,}",
+              r"github_pat_[A-Za-z0-9_]{20,}",
+              r"sk-ant-[A-Za-z0-9_-]{10,}",
+              r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{5,}",
+              r"(?i:bearer)\s+[A-Za-z0-9._~+/=-]{16,}",
+          ]
+          source, destination = sys.argv[1], sys.argv[2]
+          present = True
+          try:
+              with open(source, "rb") as f:
+                  texte = f.read().decode("utf-8", errors="replace")
+          except OSError:
+              present = False
+              texte = "trace absente : le fichier d'exécution de l'agent n'existe pas\n"
+          for nom in ("CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN"):
+              valeur = os.environ.get(nom, "")
+              if len(valeur) >= 8:
+                  texte = texte.replace(valeur, "***")
+          for motif in MOTIFS:
+              texte = re.sub(motif, "***", texte)
+          with open(destination, "wb") as f:
+              f.write(texte.encode("utf-8"))
+
+
+          def resume(texte):
+              """Refus et dernier message, lus dans le texte DÉJÀ masqué ; None si la trace est inexploitable."""
+              donnees = json.loads(texte)
+              if not isinstance(donnees, list):
+                  return None
+              finaux = [m for m in donnees if isinstance(m, dict) and m.get("type") == "result"]
+              if not finaux:
+                  return None
+              final = finaux[-1]
+              refus = final.get("permission_denials") or []
+              if not isinstance(refus, list):
+                  refus = []
+              lignes = [f"refus : {len(refus)}"]
+              for r in refus:
+                  r = r if isinstance(r, dict) else {}
+                  outil = str(r.get("tool_name", "?"))
+                  entree = r.get("tool_input")
+                  if isinstance(entree, dict) and isinstance(entree.get("command"), str):
+                      detail = entree["command"]
+                  else:
+                      detail = json.dumps(entree, ensure_ascii=False)
+                  lignes.append(f"- {outil} : {detail}")
+              resultat = final.get("result")
+              resultat = resultat if isinstance(resultat, str) else ""
+              lignes.append("dernier message de l'agent (1 500 premiers caractères) :")
+              lignes.append(resultat[:1500])
+              return lignes
+
+
+          # Le log ne doit jamais faire échouer l'étape : le bilan suit toujours.
+          try:
+              lignes = resume(texte) if present else None
+          except Exception:
+              lignes = None
+          if lignes is None:
+              print("trace absente : fichier d'exécution absent, illisible ou sans message final de l'agent")
+          else:
+              # Texte écrit par l'agent : les commandes de workflow (« ::… ») y sont neutralisées.
+              jeton = secrets.token_hex(16)
+              print(f"::stop-commands::{jeton}")
+              for ligne in lignes:
+                  print(ligne)
+              print(f"::{jeton}::")
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: trace-agent-issue-${{ github.event.issue.number }}-run-${{ github.run_id }}
+          path: ${{ runner.temp }}/trace/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Bilan (l'usine ne finit jamais en silence)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "${USINE_DEJA_SIGNALE:-}" = "1" ]; then
+            # l'étape de création de branche a déjà commenté l'issue et posé bloqué : pas de second commentaire
+            echo "branche déjà existante : issue déjà commentée et bloquée avant l'agent"
+            exit 1
+          fi
+          D="$RUNNER_TEMP"
+          gh api --paginate "repos/$REPO/issues/$ISSUE/events" --jq '.[] | select(.event == "labeled" or .event == "unlabeled") | [.event, .label.name, .created_at] | @tsv' > "$D/evenements.tsv"
+          gh api --paginate "repos/$REPO/issues/$ISSUE/comments" --jq '.[] | [.user.login, .created_at] | @tsv' > "$D/commentaires.tsv"
+          gh api --paginate "repos/$REPO/pulls?state=all&head=$OWNER:factory/issue-$ISSUE" --jq '.[] | [.head.ref, (.head.repo.full_name // ""), .created_at, (.number | tostring)] | @tsv' > "$D/prs.tsv"
+          # bash -e (défaut GitHub) arrêterait l'étape sur le code 3 avant de commenter : -e suspendu le temps du bilan.
+          set +e
+          python3 -I - "$D/evenements.tsv" "$D/commentaires.tsv" "$D/prs.tsv" > "$D/bilan.txt" <<'PY'
+          import os
+          import sys
+          from datetime import datetime
+
+          sys.stdout.reconfigure(encoding="utf-8")
+
+
+          def lire(chemin, colonnes):
+              with open(chemin, encoding="utf-8", newline="") as f:
+                  lignes = [l.split("\t") for l in f.read().splitlines()]
+              if any(len(l) != colonnes for l in lignes):
+                  raise ValueError(f"{chemin} : {colonnes} colonnes attendues")
+              return lignes
+
+
+          def instant(texte):
+              return datetime.fromisoformat(texte)
+
+
+          try:
+              issue = os.environ["ISSUE"]
+              depot = os.environ["REPO"].lower()
+              debut = instant(os.environ["DEBUT_RUN"])
+              evenements = [(e, nom, instant(c)) for e, nom, c in lire(sys.argv[1], 3)]
+              commentaires = [(login, instant(c)) for login, c in lire(sys.argv[2], 2)]
+              prs = [(ref, source.lower(), instant(c)) for ref, source, c, _ in lire(sys.argv[3], 4)]
+          except (KeyError, ValueError, OSError) as e:
+              print(f"données du bilan illisibles : {e}")
+              sys.exit(1)
+
+          posees = [c for e, nom, c in evenements if e == "labeled" and nom == "factory" and c <= debut]
+          if not posees:
+              print("label factory de ce run introuvable : impossible de dater le run")
+              sys.exit(1)
+          depart = max(posees)  # le label factory de ce run : le dernier posé avant le début du run
+
+          if any(ref == f"factory/issue-{issue}" and source == depot and c > depart for ref, source, c in prs):
+              print(f"PR factory/issue-{issue} ouverte par ce run")
+              sys.exit(0)
+
+          etat_bloque = [e for e, nom, c in evenements if nom == "bloqué" and c > depart]
+          bloque = bool(etat_bloque) and etat_bloque[-1] == "labeled"
+          commente = any(login == "claude[bot]" and c > depart for login, c in commentaires)
+          if bloque and commente:
+              print("issue bloquée avec un commentaire de claude[bot]")
+              sys.exit(0)
+
+          print(f"ni PR factory/issue-{issue} de ce run, ni label bloqué accompagné d'un commentaire de claude[bot] "
+                f"(bloqué posé : {'oui' if bloque else 'non'}, commentaire : {'oui' if commente else 'non'}).")
+          sys.exit(3)
+          PY
+          code=$?
+          set -e
+          cat "$D/bilan.txt"
+          if [ "$code" -eq 0 ]; then
+            exit 0
+          fi
+          printf 'Usine : fin sans résultat.\n\n%s\n\nRun : %s\n' "$(cat "$D/bilan.txt")" "$RUN_URL" > "$D/commentaire.md"
+          gh issue comment "$ISSUE" --repo "$REPO" --body-file "$D/commentaire.md"
+          gh issue edit "$ISSUE" --repo "$REPO" --add-label bloqué
+          exit 1

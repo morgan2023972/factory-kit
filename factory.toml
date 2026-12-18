@@ -1,0 +1,24 @@
+# Paramètres de l'usine pour ce produit : la seule chose qu'un produit adapte (voir README, « factory.toml »).
+# Fichier protégé : il ne change que dans un commit « tests: », jamais dans une PR.
+
+[chemins]
+proteges = ["tests/", "scripts/", "pyproject.toml", ".claude/", ".github/"]
+autorises = ["src/", "README.md", "CLAUDE.md"]
+pr_autorises = ["tests/", "src/", "README.md"]
+interdits_pr = [".github/", "scripts/", ".claude/", "pyproject.toml"]
+
+[tests]
+noyau = ["tests/produit/test_acceptance.py"]
+dependances_dev = ["pytest", "pytest-xdist"]
+installations = []
+
+[scenarios]
+actif = false
+raison = "le kit n'a pas de dépôt de scénarios cachés ; scripts/scenarios.py est éprouvé par tests/usine avec un faux dépôt"
+
+[recette]
+prefixe = "tests: ajouter "
+fichier = "tests/produit/test_format_{slug}.py"
+
+[windows]
+actif = false
