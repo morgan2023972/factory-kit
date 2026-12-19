@@ -105,6 +105,9 @@ Le JSON de la sortie standard est comparé à l'identique (ordre des listes comp
 
 - `actif` : `true` pour lancer `windows.yml` (défaut `false`). Le kit l'active : ses tests d'amorçage tournent aussi
   sous Windows (job informatif, non requis).
+- `installations` : commandes lancées par `cmd` à la place de `[tests].installations` sous Windows, où `bash`
+  désigne celui de WSL, absent du runner (facultatif, défaut : aucune). Le kit n'en a pas : le job Windows exclut
+  les tests navigateur et PDF.
 
 ### `[kit]` (facultatif)
 
