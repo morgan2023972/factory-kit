@@ -4,6 +4,7 @@ Usage :
   python scripts/usine_config.py valider                 configuration lisible et complète ? (code 0 / 2)
   python scripts/usine_config.py actif <windows|scenarios>   affiche « oui » ou « non »
   python scripts/usine_config.py installer               pip install des [tests].dependances_dev, puis [tests].installations
+                                                         (sous Windows : [windows].installations, par cmd)
   python scripts/usine_config.py lock                    régénère factory.lock (mainteneur du kit, commit « tests: »)
   python scripts/usine_config.py controle-lock           compare le noyau commité (index git) à factory.lock
 Option commune : --config <fichier> (défaut : factory.toml à la racine du dépôt courant).
@@ -15,6 +16,7 @@ hors commit « tests: » ni par la liste blanche d'une PR, quoi que dise factory
 Codes : 0 ok ; 1 noyau modifié (controle-lock) ou installation en échec ; 2 configuration ou lock invalide, usage.
 """
 import hashlib
+import os
 import re
 import subprocess
 import sys
@@ -131,6 +133,8 @@ def analyser(octets):
     config["recette"] = recette
     windows = _section(data, "windows", obligatoire=False)
     config["windows"] = False if windows is None else _cle(windows, "windows", "actif", "bool")
+    config["installations_windows"] = () if windows is None else _cle(
+        windows, "windows", "installations", "liste", obligatoire=False, defaut=())
     kit = _section(data, "kit", obligatoire=False)
     config["modele"] = None if kit is None else _cle(kit, "kit", "modele", "str")
     return config
@@ -237,15 +241,18 @@ def _racine():
     return p.stdout.strip() if p.returncode == 0 else "."
 
 
-def installer(config, executer=subprocess.run):
-    """pip install des dépendances de dev, puis chaque commande de [tests].installations. 0 ou 1."""
+def installer(config, executer=subprocess.run, systeme=None):
+    """pip install des dépendances de dev, puis chaque commande de [tests].installations (bash), ou sous Windows
+    de [windows].installations (cmd) : « bash » y serait celui de WSL. 0 ou 1."""
     print("dépendances de dev : " + " ".join(config["dependances_dev"]), flush=True)
     if executer([sys.executable, "-m", "pip", "install", *config["dependances_dev"]]).returncode != 0:
         print("installation des dépendances de dev en échec", file=sys.stderr)
         return 1
-    for commande in config["installations"]:
+    windows = (systeme or os.name) == "nt"
+    for commande in (config.get("installations_windows", ()) if windows else config["installations"]):
         print(f"installation : {commande}", flush=True)
-        if executer(["bash", "-eo", "pipefail", "-c", commande]).returncode != 0:
+        args = ["cmd", "/d", "/s", "/c", commande] if windows else ["bash", "-eo", "pipefail", "-c", commande]
+        if executer(args).returncode != 0:
             print(f"installation en échec : {commande}", file=sys.stderr)
             return 1
     return 0
