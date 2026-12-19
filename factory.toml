@@ -22,4 +22,8 @@ prefixe = "tests: ajouter "
 fichier = "tests/produit/test_format_{slug}.py"
 
 [windows]
-actif = false
+actif = true
+
+[kit]
+# Dépôt modèle cloné par scripts/amorcer.py (historique conservé : la référence « tests: » du vérificateur existe).
+modele = "https://github.com/morgan2023972/factory-kit.git"

@@ -8,6 +8,7 @@ Usage :
   python scripts/usine_config.py controle-lock           compare le noyau commité (index git) à factory.lock
 Option commune : --config <fichier> (défaut : factory.toml à la racine du dépôt courant).
 
+Section facultative [kit] : modele = adresse git du dépôt modèle (factory-kit), lue par scripts/amorcer.py.
 Une clé obligatoire absente ou mal typée n'a jamais de valeur par défaut : code 2 et message qui nomme la clé.
 Le minimum protégé (MINIMUM) s'ajoute toujours aux chemins protégés et interdits en PR, et n'est jamais autorisé
 hors commit « tests: » ni par la liste blanche d'une PR, quoi que dise factory.toml.
@@ -37,6 +38,8 @@ FICHIERS_NOYAU = (
     ".github/workflows/scenarios.yml",
     ".github/workflows/verifier.yml",
     ".github/workflows/windows.yml",
+    "scripts/amorcer.py",
+    "scripts/audit_usine.py",
     "scripts/controle_message.py",
     "scripts/hook_tests_ajouter.py",
     "scripts/installer_hook.py",
@@ -128,6 +131,8 @@ def analyser(octets):
     config["recette"] = recette
     windows = _section(data, "windows", obligatoire=False)
     config["windows"] = False if windows is None else _cle(windows, "windows", "actif", "bool")
+    kit = _section(data, "kit", obligatoire=False)
+    config["modele"] = None if kit is None else _cle(kit, "kit", "modele", "str")
     return config
 
 
