@@ -80,8 +80,12 @@ def test_fb1_scenarios_du_temoin_pousses_et_conformes(amorce, tmp_path):
     git("clone", "-q", str(amorce.nu("produit-scenarios-caches")), str(sc))
     fixture = ROOT / "tests" / "usine" / "fixtures" / "scenarios"
     for nom in ("tous-reconnus", "inconnu"):
-        rel = Path("scenarios") / nom / "attendu.json"
-        assert (sc / rel).read_bytes() == (fixture / rel).read_bytes()
+        # contenu commité (pas le fichier extrait, en CRLF sous Windows avec core.autocrlf)
+        rel = f"scenarios/{nom}/attendu.json"
+        commite = subprocess.run(["git", "show", f"main:{rel}"], cwd=sc, capture_output=True, check=True).stdout
+        source = subprocess.run(["git", "show", f"HEAD:tests/usine/fixtures/scenarios/{rel}"],
+                                cwd=amorce.produits / "produit", capture_output=True, check=True).stdout
+        assert commite == source == (fixture / rel).read_bytes().replace(b"\r\n", b"\n")
     clone = amorce.produits / "produit"
     env = {**os.environ, "PYTHONPATH": str(clone / "src"), "PYTHONUTF8": "1"}
     r = subprocess.run([sys.executable, "scripts/scenarios.py", str(sc)], cwd=clone, capture_output=True, env=env)
