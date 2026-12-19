@@ -4,4 +4,6 @@ FORMATS = {
     ".json": "JSON",
     ".md": "Markdown",
     ".txt": "Texte",
+    ".yaml": "YAML",
+    ".yml": "YAML",
 }
