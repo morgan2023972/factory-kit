@@ -85,7 +85,7 @@ def test_installer_lance_pip_puis_les_installations():
         returncode = 0
 
     config = {"dependances_dev": ("pytest", "pytest-xdist"), "installations": ("echo a", "echo b")}
-    assert uc().installer(config, executer=lambda cmd: appels.append(cmd) or R()) == 0
+    assert uc().installer(config, executer=lambda cmd: appels.append(cmd) or R(), systeme="posix") == 0
     assert appels[0] == [sys.executable, "-m", "pip", "install", "pytest", "pytest-xdist"]
     assert appels[1:] == [["bash", "-eo", "pipefail", "-c", "echo a"], ["bash", "-eo", "pipefail", "-c", "echo b"]]
 
@@ -98,7 +98,8 @@ def test_installer_s_arrete_au_premier_echec():
             self.returncode = code
 
     config = {"dependances_dev": ("pytest",), "installations": ("echo a", "echo b")}
-    code = uc().installer(config, executer=lambda cmd: appels.append(cmd) or R(1 if len(appels) == 2 else 0))
+    code = uc().installer(config, executer=lambda cmd: appels.append(cmd) or R(1 if len(appels) == 2 else 0),
+                         systeme="posix")
     assert code == 1 and len(appels) == 2
 
 
