@@ -181,7 +181,8 @@ Aucun test ne touche le réseau.
   la policy par le dernier run de `garde-chemins`, pas l'app Claude.
 - Le produit témoin reste dans un produit amorcé jusqu'à sa première version ; `[scenarios].commande` vise le témoin.
 - Le job Windows (informatif) lance toute la suite sauf réseau, navigateur et PDF : un échec propre à Windows ne bloque
-  rien mais se voit sur `main`.
+  rien mais se voit sur `main`. Les tests d'installation des scénarios (par `bash`) n'y tournent pas : le job
+  `scenarios-caches` ne tourne que sous Ubuntu.
 - La branche par défaut est `main`, en dur dans les workflows (un déclencheur ne peut pas lire `factory.toml`).
 - **La première PR du kit** (amorçage) : `main` ne contient encore aucun noyau, donc l'étape `--pr` de `verifier`
   (verifier.py de la base absent) et `scenarios-caches` (scripts de la base absents) sont rouges, et `garde-chemins`
