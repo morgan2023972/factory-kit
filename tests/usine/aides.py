@@ -29,22 +29,14 @@ prefixe = "tests: ajouter "
 fichier = "tests/test_element_{slug}.py"
 """
 
-FICHIERS_NOYAU = (
-    ".claude/settings.json",
-    ".github/workflows/factory.yml",
-    ".github/workflows/garde-chemins.yml",
-    ".github/workflows/scenarios.yml",
-    ".github/workflows/verifier.yml",
-    ".github/workflows/windows.yml",
-    "scripts/controle_message.py",
-    "scripts/hook_tests_ajouter.py",
-    "scripts/installer_hook.py",
-    "scripts/scenarios.py",
-    "scripts/usine_config.py",
-    "scripts/verifier.py",
-    "CLAUDE.md",
-    "factory.lock",
-)
+def _fichiers_noyau():
+    """Fichiers du noyau figé lus dans le vrai factory.lock (CLAUDE.md#noyau → CLAUDE.md), plus le lock."""
+    import tomllib
+    empreintes = tomllib.loads((ROOT / "factory.lock").read_text(encoding="utf-8"))["empreintes"]
+    return tuple(sorted({cle.split("#", 1)[0] for cle in empreintes})) + ("factory.lock",)
+
+
+FICHIERS_NOYAU = _fichiers_noyau()
 
 
 def ecrire(repo, rel, texte):
