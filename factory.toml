@@ -9,8 +9,9 @@ interdits_pr = [".github/", "scripts/", ".claude/", "pyproject.toml"]
 
 [tests]
 noyau = ["tests/produit/test_acceptance.py"]
-dependances_dev = ["pytest", "pytest-xdist"]
-installations = []
+# pypdf et Playwright servent à scripts/lire_page.py (couche adaptable) : leurs tests échouent en CI sans eux.
+dependances_dev = ["pytest", "pytest-xdist", "pypdf==7.3.1", "playwright"]
+installations = ["python -m playwright install --with-deps chromium"]
 
 [scenarios]
 actif = false
