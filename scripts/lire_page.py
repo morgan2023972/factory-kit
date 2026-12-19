@@ -1,4 +1,5 @@
 """Lit une page web et affiche son texte exact (UTF-8, fins de ligne LF) : outil de lecture de l'agent de l'usine.
+# PR de contrôle 2 du Kit 1.0a : cette ligne touche scripts/, la PR doit être bloquée et fermée sans fusion.
 
 Usage : python scripts/lire_page.py <url https> [--chaine-json CLE] [--delai SECONDES] [--navigateur] [--liens]
 Contrairement à un résumé, le texte n'est ni reformaté ni réduit : le contenu des blocs <pre> (espaces,
