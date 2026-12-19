@@ -131,6 +131,11 @@ Aucun test ne touche le réseau.
   (verifier.py de la base absent) et `scenarios-caches` (scripts de la base absents) sont rouges, et `garde-chemins`
   ne tourne pas. Elle est jugée sur la suite complète ; la preuve vient du run vert sur `main` après fusion, puis
   d'une PR de contrôle qui passe et d'une PR qui touche `scripts/` et doit être bloquée.
+- `garde-chemins` (`pull_request_target`) ne démarre pas dans un dépôt public tant qu'une Actions policy du dépôt
+  n'autorise pas cet événement (blocage par défaut de GitHub depuis le 02/12/2026) : le run finit en `startup_failure`,
+  sans job. Réglage à poser à la main (Settings › Actions › Policies) en attendant `amorcer.py`.
+- Une évolution de l'usine (`factory.toml`, `scripts/`, `.github/`…) passe par un commit `tests:` dans une PR que
+  `verifier --pr` et `garde-chemins` refusent toujours : le propriétaire la fusionne à la main, en rebase.
 - `factory.yml` n'a pas encore tourné en réel dans le kit (secret `CLAUDE_CODE_OAUTH_TOKEN` et labels à poser).
 - Le hook ne lance que les tests de la version et le noyau de tests : il ne garantit plus que toute la suite est verte.
   Un test hors sélection cassé passe le hook et ne se voit qu'en CI ; un administrateur peut fusionner malgré un check
