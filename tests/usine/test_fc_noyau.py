@@ -20,6 +20,8 @@ ENTREES = (
     ".github/workflows/scenarios.yml",
     ".github/workflows/verifier.yml",
     ".github/workflows/windows.yml",
+    "scripts/amorcer.py",
+    "scripts/audit_usine.py",
     "scripts/controle_message.py",
     "scripts/hook_tests_ajouter.py",
     "scripts/installer_hook.py",
