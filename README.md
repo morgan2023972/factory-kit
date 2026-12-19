@@ -12,7 +12,7 @@ lequel tourne son propre noyau d'usine.
 
 | Partie | Fichiers | Rôle |
 |---|---|---|
-| Noyau figé | `scripts/verifier.py`, `scripts/usine_config.py`, `scripts/controle_message.py`, `scripts/installer_hook.py`, `scripts/hook_tests_ajouter.py`, `scripts/scenarios.py`, `.github/workflows/*.yml`, `.claude/settings.json`, section Noyau de `CLAUDE.md` | Garde-fous. Empreintes dans `factory.lock` |
+| Noyau figé | `scripts/verifier.py`, `scripts/usine_config.py`, `scripts/controle_message.py`, `scripts/installer_hook.py`, `scripts/hook_tests_ajouter.py`, `scripts/scenarios.py`, `scripts/amorcer.py`, `scripts/audit_usine.py`, `.github/workflows/*.yml`, `.claude/settings.json`, section Noyau de `CLAUDE.md` | Garde-fous. Empreintes dans `factory.lock` |
 | Paramètres | `factory.toml` | La seule chose qu'un produit adapte |
 | Couche adaptable | `scripts/lire_page.py`, `.claude/consignes-factory.md`, `.claude/skills/ajouter-un-element/` (gabarit) | Outils et consignes métier du produit |
 | Produit témoin | `src/exemple/`, `tests/produit/` | Une CLI qui reconnaît le format des fichiers d'un dossier |
@@ -103,7 +103,13 @@ Le JSON de la sortie standard est comparé à l'identique (ordre des listes comp
 
 ### `[windows]` (facultatif)
 
-- `actif` : `true` pour lancer `windows.yml` (défaut `false`).
+- `actif` : `true` pour lancer `windows.yml` (défaut `false`). Le kit l'active : ses tests d'amorçage tournent aussi
+  sous Windows (job informatif, non requis).
+
+### `[kit]` (facultatif)
+
+- `modele` : adresse git du dépôt modèle, clonée par `scripts/amorcer.py` (obligatoire si la section est présente).
+  Un produit amorcé la garde : elle servira aux mises à jour du kit.
 
 ## factory.lock
 
@@ -114,6 +120,47 @@ git, donc sans conversion de fin de ligne à l'extraction) à ces empreintes : u
 Le mainteneur du kit régénère le lock avec `python scripts/usine_config.py lock`, dans un commit `tests:`.
 `scripts/lire_page.py` et `.claude/consignes-factory.md` sont hors lock : couche adaptable, mais protégée.
 
+## Créer un produit avec le kit
+
+Sur le PC de Yann, dans PowerShell (`git`, `gh` et Python 3.11+ installés). Une seule fois : `gh auth login`, puis
+`gh auth setup-git` pour que `git push` utilise le compte de `gh`.
+
+```powershell
+cd "$env:USERPROFILE\Documents"
+gh repo clone morgan2023972/factory-kit
+cd factory-kit
+python scripts/amorcer.py <nom> --description "Ce que fait le produit"
+```
+
+`amorcer.py` contrôle tout avant d'agir (`gh` présent et connecté, nom libre, dossier local absent) : sinon code 2
+et rien n'est créé. Puis il crée le dépôt public `<nom>` et y pousse l'historique du kit (le vérificateur y trouve sa
+référence `tests:`), crée le dépôt privé `<nom>-scenarios-caches` avec les scénarios du témoin, active les scénarios
+dans `factory.toml` (commit `tests: amorçage <nom>`), pose les labels `factory` et `bloqué`, règle la fusion (rebase
+seul, auto-merge, branches fusionnées supprimées) et protège `main` (checks requis `verifier`, `scenarios-caches`,
+`garde-chemins`, historique linéaire). Le clone est créé à côté (`--dossier` pour un autre endroit), hook installé.
+Si une étape échoue : la sortie dit ce qui est fait et ce qui reste ; corriger, puis relancer avec `--reprendre`
+(rien n'est dupliqué).
+
+Il reste à faire à la main, liens affichés en fin de sortie :
+
+1. Secret `SCENARIOS_TOKEN` : jeton à accès fin, lecture seule (Contents: read) sur `<nom>-scenarios-caches`. Tant
+   qu'il manque, `scenarios-caches` est rouge sur `main` : rouge attendu, pas une panne.
+2. Secret `CLAUDE_CODE_OAUTH_TOKEN` (agent de `factory.yml`).
+3. Policy Actions qui autorise `pull_request_target` pour `.github/workflows/garde-chemins.yml` (Settings › Actions ›
+   Policies) : sans elle, `garde-chemins` finit en `startup_failure`.
+4. App Claude GitHub installée sur le nouveau dépôt.
+5. Dans le clone : `python scripts/audit_usine.py`. Il ne fait que lire et nomme chaque manque (code 1). Il répond 0
+   quand tout est en place, après une première PR de contrôle (`tests:` puis `feat:`), que l'on fusionne avec
+   « Rebase and merge » : `garde-chemins` doit avoir tourné au moins une fois.
+
+Recette jetable avant le premier vrai produit : `python scripts/amorcer.py kit-essai-1`, puis
+`python scripts/audit_usine.py proprietaire/kit-essai-1` (code 1 attendu, avec exactement les étapes manuelles
+ci-dessus), puis supprimer les deux dépôts d'essai (`kit-essai-1` et `kit-essai-1-scenarios-caches`) et le dossier
+local. Cela éprouve les vraies réponses de `gh`, que les tests du kit simulent.
+
+Le produit témoin (`src/exemple/`, `tests/produit/`) reste dans le nouveau dépôt : la première version du vrai
+produit le remplace dans ses propres commits `tests:` puis `feat:` (et adapte `[scenarios].commande`).
+
 ## Tests
 
 `python -m pytest -v`. Marqueurs : `lent` (dépôts git temporaires, hook), `scenarios`, `navigateur` et `pdf`
@@ -123,9 +170,15 @@ Aucun test ne touche le réseau.
 ## Limites connues
 
 - Seul un produit Python + pytest est éprouvé. `factory.toml` ne prévoit pas encore d'autre commande de tests.
-- Pas encore d'amorçage : `amorcer.py` (création du dépôt produit, du dépôt de scénarios cachés, des labels, de la
-  protection de `main`) et `audit_usine.py` (contrôle des réglages GitHub) viendront avec le Kit 1.0b. D'ici là, ces
-  réglages se font à la main.
+- `amorcer.py` et `audit_usine.py` ne sont éprouvés que par un faux gh (dépôts git locaux) tant que la recette
+  jetable `kit-essai-1` n'a pas tourné sur le PC de Yann : le format réel des réponses de `gh` n'est pas encore prouvé.
+- `amorcer.py` pousse avec les identifiants git du PC : sans `gh auth setup-git` (ou un gestionnaire d'identifiants),
+  le push échoue et l'amorçage s'arrête (reprise avec `--reprendre`).
+- Les secrets, la policy Actions et l'app Claude restent manuels ; `audit_usine.py` contrôle les secrets par leur nom et
+  la policy par le dernier run de `garde-chemins`, pas l'app Claude.
+- Le produit témoin reste dans un produit amorcé jusqu'à sa première version ; `[scenarios].commande` vise le témoin.
+- Le job Windows (informatif) lance toute la suite sauf réseau, navigateur et PDF : un échec propre à Windows ne bloque
+  rien mais se voit sur `main`.
 - La branche par défaut est `main`, en dur dans les workflows (un déclencheur ne peut pas lire `factory.toml`).
 - **La première PR du kit** (amorçage) : `main` ne contient encore aucun noyau, donc l'étape `--pr` de `verifier`
   (verifier.py de la base absent) et `scenarios-caches` (scripts de la base absents) sont rouges, et `garde-chemins`
@@ -133,7 +186,7 @@ Aucun test ne touche le réseau.
   d'une PR de contrôle qui passe et d'une PR qui touche `scripts/` et doit être bloquée.
 - `garde-chemins` (`pull_request_target`) ne démarre pas dans un dépôt public tant qu'une Actions policy du dépôt
   n'autorise pas cet événement (blocage par défaut de GitHub depuis le 02/12/2026) : le run finit en `startup_failure`,
-  sans job. Réglage à poser à la main (Settings › Actions › Policies) en attendant `amorcer.py`.
+  sans job. Réglage à poser à la main (Settings › Actions › Policies) : `amorcer.py` le liste, `audit_usine.py` le contrôle.
 - Une évolution de l'usine (`factory.toml`, `scripts/`, `.github/`…) passe par un commit `tests:` dans une PR que
   `verifier --pr` et `garde-chemins` refusent toujours : le propriétaire la fusionne à la main, en rebase.
 - `factory.yml` n'a pas encore tourné en réel dans le kit (secret `CLAUDE_CODE_OAUTH_TOKEN` et labels à poser).
@@ -147,5 +200,5 @@ Aucun test ne touche le réseau.
 ## Origine
 
 Noyau extrait de `analyseur-statique-theme-shopify` (V2.11.1), sans modification de ce dépôt, qui reste la source.
-Critères du Kit 1.0 : FA (contenu et paramétrage), FB (amorçage, à venir), FC (noyau figé), FD (tests du kit),
+Critères du Kit 1.0 : FA (contenu et paramétrage), FB (amorçage et audit, Kit 1.0b), FC (noyau figé), FD (tests du kit),
 FE (recette sur un premier produit, à venir).
