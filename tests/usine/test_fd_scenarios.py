@@ -203,6 +203,12 @@ def test_fd2_etat(tmp_path):
     assert lancer(tmp_path, "--etat", config=CONFIG_TEST)[:2] == (0, "non\n")
 
 
+# L'installation des scénarios passe par bash : le job scenarios-caches tourne sous Ubuntu seulement. Sous Windows,
+# « bash » désigne celui de WSL, absent du runner : ces deux tests n'y ont pas de sens.
+SOUS_LINUX = pytest.mark.skipif(os.name == "nt", reason="installation des scénarios par bash : job Ubuntu seulement")
+
+
+@SOUS_LINUX
 def test_fd2_installer_lance_la_commande_de_la_config(tmp_path):
     config = ACTIF.replace('commande = ["python"', 'installation = "touch installe.txt"\ncommande = ["python"')
     code, out, err = lancer(tmp_path, "--installer", config=config)
@@ -213,6 +219,7 @@ def test_fd2_installer_lance_la_commande_de_la_config(tmp_path):
     assert lancer(autre, "--installer")[0] == 0  # sans installation : rien à faire, code 0
 
 
+@SOUS_LINUX
 def test_fd2_installer_en_echec_code_2(tmp_path):
     config = ACTIF.replace('commande = ["python"', 'installation = "exit 3"\ncommande = ["python"')
     assert lancer(tmp_path, "--installer", config=config)[0] == 2
