@@ -61,7 +61,9 @@ def test_fd1_ci_lance_tests_usine_et_produit():
 def test_fd1_noyau_de_tests_du_kit_est_le_temoin():
     config = uc().charger(ROOT / "factory.toml")
     assert config["noyau_tests"] == ("tests/produit/test_acceptance.py",)
-    assert config["scenarios"]["actif"] is False and config["scenarios"]["raison"]
+    # Désactivés avec une raison dans le kit ; activés avec un dépôt dans un produit créé par amorcer.py.
+    scenarios = config["scenarios"]
+    assert scenarios["depot"].endswith("-scenarios-caches") if scenarios["actif"] else scenarios["raison"]
 
 
 def test_fd1_temoin_codes_0_1_2(tmp_path):
