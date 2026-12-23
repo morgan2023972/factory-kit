@@ -163,6 +163,8 @@ local. Cela éprouve les vraies réponses de `gh`, que les tests du kit simulent
 
 Le produit témoin (`src/exemple/`, `tests/produit/`) reste dans le nouveau dépôt : la première version du vrai
 produit le remplace dans ses propres commits `tests:` puis `feat:` (et adapte `[scenarios].commande`).
+Les tests de l'usine (`tests/usine/`) passent dans le kit (scénarios désactivés) comme dans un produit amorcé
+(scénarios activés) : `verifier` doit être vert sur `main` dès l'amorçage.
 
 ## Tests
 
